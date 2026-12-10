@@ -9,18 +9,18 @@ class BikeViewModel extends GetxController {
 
   final BikeRepository _repository;
   final favorites = <int>{};
+  final forecastCache = <int, List<BikeForecast>>{};
+  final favoriteErrors = <int>{};
   List<BikeStation> stations = [];
   List<BikeForecast> forecasts = [];
   BikeStation? selected;
   int tab = 0;
   int selectionVersion = 0;
   int hour = 1;
-  int range = 24;
   String query = '';
   String? stationError;
   String? forecastError;
   bool loading = false;
-  bool showResult = false;
   int _request = 0;
 
   List<BikeStation> get searchResults {
@@ -33,8 +33,8 @@ class BikeViewModel extends GetxController {
   List<BikeStation> get favoriteStations =>
       stations.where((station) => favorites.contains(station.id)).toList();
 
-  BikeForecast? get result =>
-      showResult && forecasts.length >= hour ? forecasts[hour - 1] : null;
+  BikeForecast? get selectedForecast =>
+      forecasts.where((point) => point.hour == hour).firstOrNull;
 
   @override
   void onInit() {
@@ -52,6 +52,7 @@ class BikeViewModel extends GetxController {
         stationError = '표시할 대여소가 없습니다.';
       } else {
         selected = stations.first;
+        loadForecasts();
       }
     } catch (_) {
       stationError = '대여소를 불러오지 못했습니다.';
@@ -64,12 +65,12 @@ class BikeViewModel extends GetxController {
     selected = station;
     selectionVersion++;
     forecasts = [];
-    showResult = false;
     loading = false;
     forecastError = null;
     query = '';
     tab = 0;
     update();
+    loadForecasts();
   }
 
   void search(String value) {
@@ -82,16 +83,11 @@ class BikeViewModel extends GetxController {
     if (id == null) return;
     if (!favorites.add(id)) favorites.remove(id);
     update();
+    loadFavoriteForecasts();
   }
 
   void setHour(int value) {
     hour = value.clamp(1, 48);
-    showResult = false;
-    update();
-  }
-
-  void setRange(int value) {
-    range = value;
     update();
   }
 
@@ -99,11 +95,23 @@ class BikeViewModel extends GetxController {
     tab = value;
     update();
     if (value == 1 && forecasts.isEmpty && !loading) loadForecasts();
+    if (value == 2) loadFavoriteForecasts();
   }
 
-  Future<void> requestPrediction() async {
-    showResult = true;
-    await loadForecasts();
+  Future<void> loadFavoriteForecasts() async {
+    for (final id in favorites.toList()) {
+      if (forecastCache.containsKey(id)) continue;
+      try {
+        final data = await _repository.fetchForecasts(id);
+        if (isClosed) return;
+        forecastCache[id] = data;
+        favoriteErrors.remove(id);
+      } catch (_) {
+        if (isClosed) return;
+        favoriteErrors.add(id);
+      }
+      update();
+    }
   }
 
   Future<void> loadForecasts() async {
@@ -117,6 +125,7 @@ class BikeViewModel extends GetxController {
       final data = await _repository.fetchForecasts(station.id);
       if (isClosed || request != _request) return;
       forecasts = data;
+      forecastCache[station.id] = data;
     } catch (_) {
       if (isClosed || request != _request) return;
       forecastError = '예측을 불러오지 못했습니다.';
