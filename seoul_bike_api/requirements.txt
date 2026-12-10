@@ -1,0 +1,19 @@
+# Serialized estimator versions recorded in the supplied bundles.
+numpy==2.4.6
+pandas==3.0.3
+scikit-learn==1.9.0
+joblib==1.6.0
+lightgbm==4.7.0
+xgboost-cpu==2.1.4; sys_platform == "linux" and platform_machine == "x86_64"
+xgboost==2.1.4; sys_platform != "linux" or platform_machine != "x86_64"
+pyarrow>=20
+threadpoolctl>=3.5,<4
+holidays>=0.60,<1
+tzdata
+
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+python-dotenv>=1,<2
+requests>=2.32,<3
+PyMySQL[rsa]>=1.1,<2
+APScheduler>=3.10,<4

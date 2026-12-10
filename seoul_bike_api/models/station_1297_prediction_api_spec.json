@@ -1,0 +1,1259 @@
+{
+  "spec_version": "1.0.0",
+  "title_ko": "따릉이 1297번 예측 API 및 두 모델 입력 명세",
+  "scope": {
+    "station_id": 1297,
+    "station_name": "석촌호수교차로(동호 팔각정 앞)",
+    "target": "예측 대상 정시의 실제 대여가능대수",
+    "horizons_hours": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48
+    ],
+    "two_model_roles": [
+      "잔여 대수 직접 예측",
+      "1차 예측의 부호 있는 잔차 보정"
+    ],
+    "implementation_note": "각 역할별 h=1~48 모델이 독립적으로 존재한다. 실제 학습기는 1차 HGB 48개 + 잔차 HGB 48개이며 한 JOBLIB에 저장. 순차 재귀나 대여·반납 예측 모델이 아니다.",
+    "training_years": [
+      2023,
+      2024
+    ],
+    "evaluation_years": [
+      2025,
+      2026
+    ],
+    "source_artifact": "station_1297_residual_full_23_24.joblib",
+    "model_sha256": "5931fb128c53cf91fe0cfaf8706f5044a6b8d22cbe2fe8618ebb8af25a6b819c",
+    "model_version": "1297_final_v1",
+    "runtime": "station_1297_preprocess.Station1297Predictor.predict",
+    "db_runtime": "station_1297_db_adapter.predict_from_db",
+    "schema_dump": "사용자 첨부 MySQL dump 2026-12-10 16:28:04",
+    "schema_sha256": "5aa9bf7119387ee1307c38e53b727d75963b99e2f597f8caea92737dc4e665d5",
+    "schema_hash_scope": "스키마와 INSERT를 모두 포함한 첨부 원문 전체 파일의 SHA256",
+    "runtime_versions": {
+      "python": "3.14.6",
+      "sklearn": "1.9.0",
+      "numpy": "2.4.6",
+      "pandas": "3.0.3",
+      "joblib": "1.6.0"
+    }
+  },
+  "api": {
+    "status": "recommended_contract_not_deployed",
+    "recommended_method": "GET",
+    "path": "/stations/{station_id}/forecast",
+    "query": {
+      "target_at": "시간대 오프셋이 포함된 ISO 8601 정시. origin은 서버가 선택하고 h=(target-origin)/1h를 계산."
+    },
+    "example_request": "/stations/1297/forecast?target_at=2026-12-07T18%3A00%3A00%2B09%3A00",
+    "response_fields": {
+      "station_id": "int",
+      "target_at": "ISO 8601 +09:00",
+      "origin_at": "ISO 8601 +09:00, 사용한 실제 정각 재고 기준",
+      "as_of_at": "ISO 8601 +09:00, 서버 입력 확정 시각",
+      "horizon_hours": "int 1..48",
+      "predicted_available_bikes": "finite nonnegative float; 반올림 및 용량 상한 없음",
+      "model_version": "string",
+      "input_status": "object {state: ok|degraded, missing_feature_names: string[], reasons: string[]}"
+    },
+    "routing": "station_id=1297로 본 전처리와 모델을 등록. 다른 대여소 특징 배열과 혼용하지 않음.",
+    "service_layer_responsibilities": [
+      "API 시간 검증·원점 선택·신선도 판단·as_of 필터는 서버에서 구현해야 함.",
+      "Python predict의 한국어 반환 열을 본 API 영어 필드로 매핑.",
+      "ok/degraded 및 결측 원인은 결측 대치 전 특징에서 계산. 코어 함수는 이 상태를 자동 반환하지 않음.",
+      "API 서버와 DB 접속은 현재 제공물에 구현되지 않았음."
+    ],
+    "errors": {
+      "404": "등록되지 않은 station_id",
+      "422": "목표가 정시가 아니거나 h가 1~48 정수가 아님",
+      "503": "현재 정각 재고 없음, 최소 이력 기간 미달, 원점 관측 날씨 행 없음 또는 서비스의 설정된 허용 지연 초과"
+    },
+    "freshness_policy": "허용 지연 시간은 팀 서버 설정으로 확정해야 한다. 현재 Python 코어에 자동 신선도 차단은 없음.",
+    "example_file": "station_1297_api_example.json"
+  },
+  "time_contract": {
+    "dump_timezone": "DATETIME만으로 시간대가 확정되지 않음. dt와 updated_at 각각 수집기에서 확인. 기존 프로젝트는 KST로 해석. 덤프 SET TIME_ZONE만 보고 9시간을 더하지 않음.",
+    "model_timezone": "Asia/Seoul; offset이 있는 입력은 KST로 변환 후 timezone 제거. 없는 시각은 KST로 간주.",
+    "as_of_at": "서버가 입력을 확정한 시각. 수집 가능 시각이 확인되어 as_of 이전인 자료만 서버에서 선택.",
+    "origin_at_t": "예측 기준 o. as_of까지 이용 가능하다고 확인한 최신 정시 실제 재고. 현 API 데이터의 dt만으로 당시 이용 가능 여부를 판단하지 않음.",
+    "u": "예측 대상 o+h시간. 달력 특징의 기준.",
+    "p": "사용하지 않음. 단계별 직전 시각을 이동하는 재귀 모델이 아님.",
+    "grid": "o 이전 재고를 1시간 인덱스로 복원. 최소 72시간 경과 이력이 필요하고 o 정각 재고 필수. o-168h..o 보관/조회 권장(양끝 포함 169슬롯). 모든 과거 칸이 관측되어야 한다는 뜻은 아님.",
+    "availability": "코어는 날짜시각<=o만 사용하지만 source available_at 필터는 수행하지 않음. updated_at은 마지막 수정 시각일 수 있으므로 원 관측/최초 수집 시각을 별도 관리.",
+    "weekly_source": "u-168h = o-(168-h)h. h=1..48에서 항상 o보다 과거. 이전 예측값으로 채우지 않음."
+  },
+  "db_mapping": {
+    "tables": {
+      "bike_hourly_history": {
+        "primary_key": [
+          "station_id",
+          "dt"
+        ],
+        "columns": [
+          "station_id",
+          "dt",
+          "rent_count",
+          "return_count",
+          "net_change",
+          "available_bikes",
+          "updated_at"
+        ]
+      },
+      "weather_air_forecast": {
+        "primary_key": [
+          "dt"
+        ],
+        "columns": [
+          "dt",
+          "temperature",
+          "precipitation",
+          "wind_speed",
+          "humidity",
+          "snowfall",
+          "pm10",
+          "pm2_5",
+          "updated_at"
+        ],
+        "used_by_final_model": false
+      }
+    },
+    "history_query": "SELECT station_id, dt, available_bikes, updated_at FROM bike_hourly_history WHERE station_id = :station_id AND dt BETWEEN :history_start_db AND :origin_at_db ORDER BY dt",
+    "history_adapter": {
+      "stock": "station_id=1297만 선택. dt→날짜시각, available_bikes→잔여대수. rackTotCnt 등 거치대 용량을 사용하지 않음.",
+      "rent_and_returns": "rent_count, return_count는 최종 특징에서 사용하지 않음.",
+      "net_change": "최종 특징에서 사용하지 않음. 잔여 대수를 순증감량 누적으로 대체하지 않음.",
+      "default_zero": "잔여대수 0은 실제 관측으로 유지, NULL/누락은 NaN. 음수·문자 품질 표시는 수집 단계에서 정의에 맞게 NaN으로 변환. 코어는 남은 음수 재고를 오류 처리.",
+      "updated_at": "과거 실시간 수집 가능 시각의 증거가 아님. source_available_at 또는 최초 collected_at 권장."
+    },
+    "weather_adapter": {
+      "required_source_kind": "origin-time observations, not target-time forecast",
+      "current_forecast_table_used": false,
+      "recommended_observation_store": "관측 시각, 관측소/측정소, 7개 원시 변수 및 체감온도 계산에 필요한 변수, 최초 수집 시각, 품질 플래그를 별도 보관. 실제 테이블명은 팀에서 확정.",
+      "observation_selection": "예측 기준 o 정각의 관측을 사용. 동일 시각 행 중 as_of 이전 수집본만 선택하고 중복을 정리한 뒤 어댑터에 전달.",
+      "db_to_model_columns": {
+        "dt": "날짜시각",
+        "temperature": "기온(°C)",
+        "precipitation": "강수량(mm)",
+        "wind_speed": "풍속(m/s)",
+        "humidity": "습도(%)",
+        "snowfall": "적설(cm)",
+        "pm10": "미세먼지(PM10)",
+        "pm2_5": "초미세먼지(PM25)",
+        "apparent_temperature": "체감온도"
+      },
+      "locations": {
+        "weather": "서울 ASOS 108",
+        "air_2026_check": "송파구",
+        "air_historical_training": "미확인"
+      },
+      "blockers": [
+        "현재 덤프 재고는 2026-12-10 15시까지이고 예보는 16시부터라 같은 dt 결합 0건.",
+        "현재 weather_air_forecast에는 관측 이력과 apparent_temperature가 없음. 겨울은 기온·풍속으로 계산 가능.",
+        "5~9월은 학습과 같은 여름 체감온도 값/계산 경로를 확보해야 함.",
+        "미래 예보를 관측으로 이름만 바꿔 넣으면 학습 입력 계약이 달라짐. 사용하려면 별도 재학습/검증 필요."
+      ],
+      "missing_policy": "원점 관측 행이 없으면 서비스 오류. 실제 관측 행의 일부 값이 결측이면 NaN 유지 후 저장된 학습 중앙값 사용 및 degraded 표시. 과거 다른 정각의 값으로 자동 이동하지 않음."
+    },
+    "view_v_bike_weather_joined": "현 뷰는 재고와 미래 예보를 동일 dt로 연결. 본 모델의 원점 관측 날씨 입력으로 사용하지 않음.",
+    "feedback_storage": "권장 로그: station_id, origin_at, target_at, as_of_at, horizon_hours, model_version, prediction, primary_prediction, predicted_residual, input_status, source_available_at, later_actual, actual_collected_at. 기존 모델은 이 로그로 자동 온라인 잔차 갱신하지 않음."
+  },
+  "models": {
+    "primary": {
+      "family": "HistGradientBoostingRegressor",
+      "count": 48,
+      "input_shape": [
+        "N",
+        60
+      ],
+      "dtype": "pandas.DataFrame numeric; float64 입력 호환. 달력 0/1 정수 허용.",
+      "ordered_features": [
+        "대상_일",
+        "대상_월_2",
+        "대상_월_3",
+        "대상_월_4",
+        "대상_월_5",
+        "대상_월_6",
+        "대상_월_7",
+        "대상_월_8",
+        "대상_월_9",
+        "대상_월_10",
+        "대상_월_11",
+        "대상_월_12",
+        "대상_시_1",
+        "대상_시_2",
+        "대상_시_3",
+        "대상_시_4",
+        "대상_시_5",
+        "대상_시_6",
+        "대상_시_7",
+        "대상_시_8",
+        "대상_시_9",
+        "대상_시_10",
+        "대상_시_11",
+        "대상_시_12",
+        "대상_시_13",
+        "대상_시_14",
+        "대상_시_15",
+        "대상_시_16",
+        "대상_시_17",
+        "대상_시_18",
+        "대상_시_19",
+        "대상_시_20",
+        "대상_시_21",
+        "대상_시_22",
+        "대상_시_23",
+        "대상_요일_1",
+        "대상_요일_2",
+        "대상_요일_3",
+        "대상_요일_4",
+        "대상_요일_5",
+        "대상_요일_6",
+        "기준시각_기온(°C)",
+        "기준시각_강수량(mm)",
+        "기준시각_풍속(m/s)",
+        "기준시각_습도(%)",
+        "기준시각_적설(cm)",
+        "기준시각_체감온도",
+        "기준시각_미세먼지(PM10)",
+        "기준시각_초미세먼지(PM25)",
+        "현재잔여대수",
+        "24시간전잔여대수",
+        "3일전잔여대수",
+        "최근24시간평균",
+        "최근3일평균",
+        "최근3일최소",
+        "최근3일최대",
+        "최근1시간변화량",
+        "최근24시간변화량",
+        "최근3일관측수",
+        "대상_1주전동일시간잔여대수"
+      ],
+      "outputs": [
+        "primary_available_bikes"
+      ],
+      "pipeline": "SimpleImputer(strategy=median) + HistGradientBoostingRegressor",
+      "parameters": {
+        "categorical_features": "from_dtype",
+        "early_stopping": false,
+        "interaction_cst": null,
+        "l2_regularization": 1.0,
+        "learning_rate": 0.05,
+        "loss": "squared_error",
+        "max_bins": 255,
+        "max_depth": null,
+        "max_features": 1.0,
+        "max_iter": 200,
+        "max_leaf_nodes": 31,
+        "min_samples_leaf": 20,
+        "monotonic_cst": null,
+        "n_iter_no_change": 10,
+        "quantile": null,
+        "random_state": 42,
+        "scoring": "loss",
+        "tol": 1e-07,
+        "validation_fraction": 0.1,
+        "verbose": 0,
+        "warm_start": false
+      },
+      "routing": "bundle[models][h][primary_model] 선택. 전체 요일 통합.",
+      "output_clip": "max(0, raw_prediction)"
+    },
+    "residual": {
+      "family": "HistGradientBoostingRegressor",
+      "count": 48,
+      "input_shape": [
+        "N",
+        61
+      ],
+      "dtype": "pandas.DataFrame numeric; 1차와 같은 60개 순서 뒤 1차예측잔여대수 추가.",
+      "ordered_features": [
+        "대상_일",
+        "대상_월_2",
+        "대상_월_3",
+        "대상_월_4",
+        "대상_월_5",
+        "대상_월_6",
+        "대상_월_7",
+        "대상_월_8",
+        "대상_월_9",
+        "대상_월_10",
+        "대상_월_11",
+        "대상_월_12",
+        "대상_시_1",
+        "대상_시_2",
+        "대상_시_3",
+        "대상_시_4",
+        "대상_시_5",
+        "대상_시_6",
+        "대상_시_7",
+        "대상_시_8",
+        "대상_시_9",
+        "대상_시_10",
+        "대상_시_11",
+        "대상_시_12",
+        "대상_시_13",
+        "대상_시_14",
+        "대상_시_15",
+        "대상_시_16",
+        "대상_시_17",
+        "대상_시_18",
+        "대상_시_19",
+        "대상_시_20",
+        "대상_시_21",
+        "대상_시_22",
+        "대상_시_23",
+        "대상_요일_1",
+        "대상_요일_2",
+        "대상_요일_3",
+        "대상_요일_4",
+        "대상_요일_5",
+        "대상_요일_6",
+        "기준시각_기온(°C)",
+        "기준시각_강수량(mm)",
+        "기준시각_풍속(m/s)",
+        "기준시각_습도(%)",
+        "기준시각_적설(cm)",
+        "기준시각_체감온도",
+        "기준시각_미세먼지(PM10)",
+        "기준시각_초미세먼지(PM25)",
+        "현재잔여대수",
+        "24시간전잔여대수",
+        "3일전잔여대수",
+        "최근24시간평균",
+        "최근3일평균",
+        "최근3일최소",
+        "최근3일최대",
+        "최근1시간변화량",
+        "최근24시간변화량",
+        "최근3일관측수",
+        "대상_1주전동일시간잔여대수",
+        "1차예측잔여대수"
+      ],
+      "output": "predicted_signed_stock_residual",
+      "pipeline": "SimpleImputer(strategy=median) + HistGradientBoostingRegressor",
+      "parameters": {
+        "categorical_features": "from_dtype",
+        "early_stopping": false,
+        "interaction_cst": null,
+        "l2_regularization": 10.0,
+        "learning_rate": 0.03,
+        "loss": "absolute_error",
+        "max_bins": 255,
+        "max_depth": null,
+        "max_features": 1.0,
+        "max_iter": 150,
+        "max_leaf_nodes": 7,
+        "min_samples_leaf": 60,
+        "monotonic_cst": null,
+        "n_iter_no_change": 10,
+        "quantile": null,
+        "random_state": 42,
+        "scoring": "loss",
+        "tol": 1e-07,
+        "validation_fraction": 0.1,
+        "verbose": 0,
+        "warm_start": false
+      },
+      "training_target": "actual_available_bikes - forward_OOF_primary_prediction",
+      "routing": "bundle[models][h][residual_model]",
+      "output_clip": null,
+      "output_clip_note": "잔차 자체에 ±60 등 제한 없음. 최종 합산 결과에만 0 하한."
+    }
+  },
+  "feature_dictionary": [
+    {
+      "name": "대상_일",
+      "description_ko": "예측 대상 시각 u의 한국 시각 일자(1~31). 원핫 인코딩하지 않음.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "유효한 필수 시각으로 생성. 결측 허용 안 함.",
+      "primary_index_0based": 0,
+      "residual_index_0based": 0,
+      "formula": "u.day",
+      "unit": "day of month"
+    },
+    {
+      "name": "대상_월_2",
+      "description_ko": "u의 한국 시각 월이 2이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 1,
+      "residual_index_0based": 1,
+      "formula": "int(u.month == 2)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_3",
+      "description_ko": "u의 한국 시각 월이 3이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 2,
+      "residual_index_0based": 2,
+      "formula": "int(u.month == 3)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_4",
+      "description_ko": "u의 한국 시각 월이 4이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 3,
+      "residual_index_0based": 3,
+      "formula": "int(u.month == 4)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_5",
+      "description_ko": "u의 한국 시각 월이 5이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 4,
+      "residual_index_0based": 4,
+      "formula": "int(u.month == 5)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_6",
+      "description_ko": "u의 한국 시각 월이 6이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 5,
+      "residual_index_0based": 5,
+      "formula": "int(u.month == 6)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_7",
+      "description_ko": "u의 한국 시각 월이 7이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 6,
+      "residual_index_0based": 6,
+      "formula": "int(u.month == 7)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_8",
+      "description_ko": "u의 한국 시각 월이 8이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 7,
+      "residual_index_0based": 7,
+      "formula": "int(u.month == 8)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_9",
+      "description_ko": "u의 한국 시각 월이 9이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 8,
+      "residual_index_0based": 8,
+      "formula": "int(u.month == 9)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_10",
+      "description_ko": "u의 한국 시각 월이 10이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 9,
+      "residual_index_0based": 9,
+      "formula": "int(u.month == 10)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_11",
+      "description_ko": "u의 한국 시각 월이 11이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 10,
+      "residual_index_0based": 10,
+      "formula": "int(u.month == 11)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_월_12",
+      "description_ko": "u의 한국 시각 월이 12이면 1, 아니면 0. 1월은 월_2~월_12가 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 11,
+      "residual_index_0based": 11,
+      "formula": "int(u.month == 12)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_1",
+      "description_ko": "u의 한국 시각 시가 1이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 12,
+      "residual_index_0based": 12,
+      "formula": "int(u.hour == 1)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_2",
+      "description_ko": "u의 한국 시각 시가 2이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 13,
+      "residual_index_0based": 13,
+      "formula": "int(u.hour == 2)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_3",
+      "description_ko": "u의 한국 시각 시가 3이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 14,
+      "residual_index_0based": 14,
+      "formula": "int(u.hour == 3)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_4",
+      "description_ko": "u의 한국 시각 시가 4이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 15,
+      "residual_index_0based": 15,
+      "formula": "int(u.hour == 4)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_5",
+      "description_ko": "u의 한국 시각 시가 5이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 16,
+      "residual_index_0based": 16,
+      "formula": "int(u.hour == 5)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_6",
+      "description_ko": "u의 한국 시각 시가 6이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 17,
+      "residual_index_0based": 17,
+      "formula": "int(u.hour == 6)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_7",
+      "description_ko": "u의 한국 시각 시가 7이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 18,
+      "residual_index_0based": 18,
+      "formula": "int(u.hour == 7)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_8",
+      "description_ko": "u의 한국 시각 시가 8이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 19,
+      "residual_index_0based": 19,
+      "formula": "int(u.hour == 8)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_9",
+      "description_ko": "u의 한국 시각 시가 9이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 20,
+      "residual_index_0based": 20,
+      "formula": "int(u.hour == 9)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_10",
+      "description_ko": "u의 한국 시각 시가 10이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 21,
+      "residual_index_0based": 21,
+      "formula": "int(u.hour == 10)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_11",
+      "description_ko": "u의 한국 시각 시가 11이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 22,
+      "residual_index_0based": 22,
+      "formula": "int(u.hour == 11)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_12",
+      "description_ko": "u의 한국 시각 시가 12이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 23,
+      "residual_index_0based": 23,
+      "formula": "int(u.hour == 12)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_13",
+      "description_ko": "u의 한국 시각 시가 13이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 24,
+      "residual_index_0based": 24,
+      "formula": "int(u.hour == 13)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_14",
+      "description_ko": "u의 한국 시각 시가 14이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 25,
+      "residual_index_0based": 25,
+      "formula": "int(u.hour == 14)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_15",
+      "description_ko": "u의 한국 시각 시가 15이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 26,
+      "residual_index_0based": 26,
+      "formula": "int(u.hour == 15)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_16",
+      "description_ko": "u의 한국 시각 시가 16이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 27,
+      "residual_index_0based": 27,
+      "formula": "int(u.hour == 16)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_17",
+      "description_ko": "u의 한국 시각 시가 17이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 28,
+      "residual_index_0based": 28,
+      "formula": "int(u.hour == 17)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_18",
+      "description_ko": "u의 한국 시각 시가 18이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 29,
+      "residual_index_0based": 29,
+      "formula": "int(u.hour == 18)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_19",
+      "description_ko": "u의 한국 시각 시가 19이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 30,
+      "residual_index_0based": 30,
+      "formula": "int(u.hour == 19)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_20",
+      "description_ko": "u의 한국 시각 시가 20이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 31,
+      "residual_index_0based": 31,
+      "formula": "int(u.hour == 20)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_21",
+      "description_ko": "u의 한국 시각 시가 21이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 32,
+      "residual_index_0based": 32,
+      "formula": "int(u.hour == 21)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_22",
+      "description_ko": "u의 한국 시각 시가 22이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 33,
+      "residual_index_0based": 33,
+      "formula": "int(u.hour == 22)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_시_23",
+      "description_ko": "u의 한국 시각 시가 23이면 1, 아니면 0. 00시는 시_1~시_23이 모두 0.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 34,
+      "residual_index_0based": 34,
+      "formula": "int(u.hour == 23)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_요일_1",
+      "description_ko": "u의 한국 시각 요일이 화요일이면 1, 아니면 0. 월요일은 요일_1~요일_6이 모두 0. 공휴일 별도 특징 없음.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 35,
+      "residual_index_0based": 35,
+      "formula": "int(u.dayofweek == 1)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_요일_2",
+      "description_ko": "u의 한국 시각 요일이 수요일이면 1, 아니면 0. 월요일은 요일_1~요일_6이 모두 0. 공휴일 별도 특징 없음.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 36,
+      "residual_index_0based": 36,
+      "formula": "int(u.dayofweek == 2)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_요일_3",
+      "description_ko": "u의 한국 시각 요일이 목요일이면 1, 아니면 0. 월요일은 요일_1~요일_6이 모두 0. 공휴일 별도 특징 없음.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 37,
+      "residual_index_0based": 37,
+      "formula": "int(u.dayofweek == 3)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_요일_4",
+      "description_ko": "u의 한국 시각 요일이 금요일이면 1, 아니면 0. 월요일은 요일_1~요일_6이 모두 0. 공휴일 별도 특징 없음.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 38,
+      "residual_index_0based": 38,
+      "formula": "int(u.dayofweek == 4)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_요일_5",
+      "description_ko": "u의 한국 시각 요일이 토요일이면 1, 아니면 0. 월요일은 요일_1~요일_6이 모두 0. 공휴일 별도 특징 없음.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 39,
+      "residual_index_0based": 39,
+      "formula": "int(u.dayofweek == 5)",
+      "unit": "0/1"
+    },
+    {
+      "name": "대상_요일_6",
+      "description_ko": "u의 한국 시각 요일이 일요일이면 1, 아니면 0. 월요일은 요일_1~요일_6이 모두 0. 공휴일 별도 특징 없음.",
+      "sources": [
+        "target_at_kst"
+      ],
+      "missing_policy": "필수 시각으로 생성.",
+      "primary_index_0based": 40,
+      "residual_index_0based": 40,
+      "formula": "int(u.dayofweek == 6)",
+      "unit": "0/1"
+    },
+    {
+      "name": "기준시각_기온(°C)",
+      "description_ko": "예측 기준 정각 o의 관측 기온(°C). 미래 대상 u의 예보나 실측이 아님.",
+      "sources": [
+        "observed_weather.temperature"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 41,
+      "residual_index_0based": 41,
+      "formula": "observed_weather_at_origin[\"기온(°C)\"]",
+      "unit": "°C"
+    },
+    {
+      "name": "기준시각_강수량(mm)",
+      "description_ko": "예측 기준 정각 o의 관측 강수량(mm). 미래 대상 u의 예보나 실측이 아님. 시간 강수량이며 일 누적값이 아님.",
+      "sources": [
+        "observed_weather.precipitation"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 42,
+      "residual_index_0based": 42,
+      "formula": "observed_weather_at_origin[\"강수량(mm)\"]",
+      "unit": "mm"
+    },
+    {
+      "name": "기준시각_풍속(m/s)",
+      "description_ko": "예측 기준 정각 o의 관측 풍속(m/s). 미래 대상 u의 예보나 실측이 아님.",
+      "sources": [
+        "observed_weather.wind_speed"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 43,
+      "residual_index_0based": 43,
+      "formula": "observed_weather_at_origin[\"풍속(m/s)\"]",
+      "unit": "m/s"
+    },
+    {
+      "name": "기준시각_습도(%)",
+      "description_ko": "예측 기준 정각 o의 관측 습도(%). 미래 대상 u의 예보나 실측이 아님.",
+      "sources": [
+        "observed_weather.humidity"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 44,
+      "residual_index_0based": 44,
+      "formula": "observed_weather_at_origin[\"습도(%)\"]",
+      "unit": "%"
+    },
+    {
+      "name": "기준시각_적설(cm)",
+      "description_ko": "예측 기준 정각 o의 관측 적설(cm). 미래 대상 u의 예보나 실측이 아님. 적설 깊이이며 새로 내린 눈의 양과 구분.",
+      "sources": [
+        "observed_weather.snowfall"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 45,
+      "residual_index_0based": 45,
+      "formula": "observed_weather_at_origin[\"적설(cm)\"]",
+      "unit": "cm"
+    },
+    {
+      "name": "기준시각_체감온도",
+      "description_ko": "예측 기준 정각 o의 관측 체감온도. 미래 대상 u의 예보나 실측이 아님. 5~9월 여름 기준, 10~4월 겨울 기준. 생성 규칙은 preprocessing 참고.",
+      "sources": [
+        "observed_weather.apparent_temperature",
+        "동일 학습 기준의 계절별 체감온도 또는 겨울 공식"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 46,
+      "residual_index_0based": 46,
+      "formula": "observed_weather_at_origin[\"체감온도\"]",
+      "unit": "°C"
+    },
+    {
+      "name": "기준시각_미세먼지(PM10)",
+      "description_ko": "예측 기준 정각 o의 관측 미세먼지(PM10). 미래 대상 u의 예보나 실측이 아님.",
+      "sources": [
+        "observed_weather.pm10"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 47,
+      "residual_index_0based": 47,
+      "formula": "observed_weather_at_origin[\"미세먼지(PM10)\"]",
+      "unit": "µg/m³"
+    },
+    {
+      "name": "기준시각_초미세먼지(PM25)",
+      "description_ko": "예측 기준 정각 o의 관측 초미세먼지(PM25). 미래 대상 u의 예보나 실측이 아님.",
+      "sources": [
+        "observed_weather.pm2_5"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 48,
+      "residual_index_0based": 48,
+      "formula": "observed_weather_at_origin[\"초미세먼지(PM25)\"]",
+      "unit": "µg/m³"
+    },
+    {
+      "name": "현재잔여대수",
+      "description_ko": "o 정각의 실제 잔여 대수.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "필수. 결측이면 추론 중단.",
+      "primary_index_0based": 49,
+      "residual_index_0based": 49,
+      "formula": "stock[o]",
+      "unit": "대"
+    },
+    {
+      "name": "24시간전잔여대수",
+      "description_ko": "o의 정확히 24시간 전 실제 잔여 대수.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 50,
+      "residual_index_0based": 50,
+      "formula": "stock[o-24h]",
+      "unit": "대"
+    },
+    {
+      "name": "3일전잔여대수",
+      "description_ko": "o의 정확히 72시간 전 실제 잔여 대수.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 51,
+      "residual_index_0based": 51,
+      "formula": "stock[o-72h]",
+      "unit": "대"
+    },
+    {
+      "name": "최근24시간평균",
+      "description_ko": "o 포함 최근 24개 정각 슬롯의 유효 잔여 대수 평균.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 52,
+      "residual_index_0based": 52,
+      "formula": "mean(stock[o-23h:o]), min_periods=1",
+      "unit": "대"
+    },
+    {
+      "name": "최근3일평균",
+      "description_ko": "o 포함 최근 72개 정각 슬롯의 유효 잔여 대수 평균.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 53,
+      "residual_index_0based": 53,
+      "formula": "mean(stock[o-71h:o]), min_periods=1",
+      "unit": "대"
+    },
+    {
+      "name": "최근3일최소",
+      "description_ko": "o 포함 최근 72개 정각 슬롯의 유효 잔여 대수 최솟값.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 54,
+      "residual_index_0based": 54,
+      "formula": "min(stock[o-71h:o]), min_periods=1",
+      "unit": "대"
+    },
+    {
+      "name": "최근3일최대",
+      "description_ko": "o 포함 최근 72개 정각 슬롯의 유효 잔여 대수 최댓값.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 55,
+      "residual_index_0based": 55,
+      "formula": "max(stock[o-71h:o]), min_periods=1",
+      "unit": "대"
+    },
+    {
+      "name": "최근1시간변화량",
+      "description_ko": "현재와 정확히 1시간 전 잔여 대수 차이.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 56,
+      "residual_index_0based": 56,
+      "formula": "stock[o]-stock[o-1h]",
+      "unit": "대"
+    },
+    {
+      "name": "최근24시간변화량",
+      "description_ko": "현재와 정확히 24시간 전 잔여 대수 차이.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 57,
+      "residual_index_0based": 57,
+      "formula": "stock[o]-stock[o-24h]",
+      "unit": "대"
+    },
+    {
+      "name": "최근3일관측수",
+      "description_ko": "o 포함 최근 72개 정각 슬롯 중 결측이 아닌 실제 잔여 대수 개수.",
+      "sources": [
+        "bike_hourly_history.available_bikes"
+      ],
+      "missing_policy": "빈 슬롯도 시간창에 포함. 관측이 없으면 0. 현재 관측 필수 조건은 별도.",
+      "primary_index_0based": 58,
+      "residual_index_0based": 58,
+      "formula": "count(stock[o-71h:o]), range 0..72",
+      "unit": "관측수"
+    },
+    {
+      "name": "대상_1주전동일시간잔여대수",
+      "description_ko": "대상 u의 168시간 전 실제 잔여 대수. o의 168시간 전이 아님. h=1~48이면 o보다 167~120시간 과거.",
+      "sources": [
+        "bike_hourly_history.available_bikes",
+        "target_at_kst"
+      ],
+      "missing_policy": "저장된 각 Pipeline의 학습 중앙값으로 대치. 요청/검증 자료로 중앙값을 다시 계산하지 않음.",
+      "primary_index_0based": 59,
+      "residual_index_0based": 59,
+      "formula": "stock[u-168h]",
+      "unit": "대"
+    },
+    {
+      "name": "1차예측잔여대수",
+      "description_ko": "해당 h의 1차 부스팅 예측에 0 하한을 적용한 값. 실측 정답을 넣지 않음.",
+      "sources": [
+        "models.primary"
+      ],
+      "missing_policy": "런타임 계산. 비유한 출력은 서비스 오류 처리.",
+      "primary_index_0based": null,
+      "residual_index_0based": 60,
+      "formula": "max(0, primary_h.predict(X60))",
+      "unit": "대"
+    }
+  ],
+  "inference": {
+    "adapter_output": {
+      "stock": "날짜시각, 잔여대수 열의 1297번 DataFrame",
+      "weather": "날짜시각 + 관측 기상/대기 8개 열 DataFrame. 계절별 열/겨울 공식으로 체감온도 생성 가능.",
+      "primary_features_shape": [
+        "N",
+        60
+      ],
+      "residual_features_shape": [
+        "N",
+        61
+      ],
+      "missing_serialization": "JSON 결측은 null. Python 입력 시 NaN으로 변환. 응답 예측은 반드시 유한 실수. JSON NaN/Infinity 사용 금지."
+    },
+    "sequence": [
+      "서버에서 as_of·station_id·최신 원점 o를 확정하고 목표 u에서 h를 계산한다.",
+      "h가 1~48 정수인지 확인한다. 원점별 과거 관측만 조회한다.",
+      "재고 슬롯을 복원하고 현재·과거 통계 10개를 계산한다.",
+      "u의 달력 41개, o의 관측 날씨 8개, u-168h 재고 1개를 저장 순서로 결합한다.",
+      "해당 h의 1차 Pipeline으로 예측한 뒤 0 하한을 적용한다.",
+      "같은 특징에 1차예측잔여대수를 마지막 열로 붙여 해당 h의 잔차 Pipeline을 호출한다.",
+      "max(0, primary_clipped + predicted_signed_residual)을 반환한다. 소수 유지 및 용량 상한 없음."
+    ],
+    "runtime_signature": "predict(stock, weather, forecast_origin, horizons=None); horizons 생략 시 1..48 전체. 한 origin의 요청 간격들을 반환.",
+    "core_output_columns": [
+      "대여소번호",
+      "예측기준시각",
+      "예측대상시각",
+      "예측간격_시간",
+      "1차예측잔여대수",
+      "예측잔차",
+      "예측잔여대수"
+    ],
+    "output_field_mapping": {
+      "대여소번호": "station_id",
+      "예측기준시각": "origin_at",
+      "예측대상시각": "target_at",
+      "예측간격_시간": "horizon_hours",
+      "예측잔여대수": "predicted_available_bikes"
+    },
+    "release_policy": "정답은 이후 관측된 실제 잔여 대수로 평가할 때만 사용. 미래 정답을 특징·보정 상태에 미리 넣지 않음.",
+    "bias_policy": "추가 이동 중앙값 보정/온라인 잔차 갱신/재귀 재고 보정 없음. 학습된 잔차 HGB 출력 한 번만 합산.",
+    "cold_start": "현재 재고와 최소 72시간 경과 이력이 없으면 오류. 일부 과거/날씨 값은 학습 중앙값 대치. 주간 이력 확보를 위해 약 7일 보관 권장.",
+    "preprocessing": {
+      "duplicates": "동일 시각 중복 및 중복 컬럼은 사전 정리. 코어는 오류 처리.",
+      "rounding": "정각 아닌 시각을 임의 floor/round하지 않고 오류 처리.",
+      "apparent_temperature": {
+        "existing_column": "체감온도 열이 있으면 그대로 사용. 있는 열의 결측을 자동 겨울 공식으로 다시 채우지는 않음.",
+        "summer_months": [
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "winter_months": [
+          1,
+          2,
+          3,
+          4,
+          10,
+          11,
+          12
+        ],
+        "winter_formula": "V=wind_mps*3.6; T<=10 and wind_mps>=1.3이면 13.12+0.6215*T-11.37*V**0.16+0.3965*T*V**0.16, 그 외 T; 소수 첫째 자리 반올림. T 또는 풍속 결측이면 NaN.",
+        "summer_formula": "본 전달물에서 신규 산식을 추정하지 않음. 기존 학습과 동일한 여름체감온도 또는 체감온도 입력 필요."
+      },
+      "unused": [
+        "연도",
+        "대여건수",
+        "반납건수",
+        "순증감량",
+        "공휴일",
+        "연휴 특징",
+        "대여우세·반납우세·동일",
+        "미래 기상 예보"
+      ]
+    }
+  },
+  "verification": {
+    "checks_completed": [
+      "첨부 SQL 테이블/컬럼 및 1297번 데이터 확인",
+      "48개 간격 전체의 저장된 1차 60개/2차 61개 이름과 순서 대조",
+      "동봉 예제에서 원점 특징 생성과 최종 예측 재현",
+      "DB 어댑터 1·3·6·12·24·48시간 예측 재현 및 예보 입력 거부 확인",
+      "전처리 독립 실행과 2026년 48개 간격·2025년 대표 6개 간격의 기존 결과 재현은 기존 verification.json 참조"
+    ],
+    "integration_acceptance": [
+      "수집기의 dt/updated_at 시간대와 관측 지연 확인",
+      "원점 실제 관측 날씨 이력 확보 및 as_of 필터 연결",
+      "서버 API 응답 필드·오류 코드·허용 지연·ok/degraded 생성 구현",
+      "달력 기준 범주, 72/168시간 경계, NULL과 0, 중복, 1/48시간 경계 및 범위 초과 확인",
+      "확정 후 새 데이터로 계속 검증. 모델 선택에 참고한 2025·2026년 수치를 완전히 독립된 최종 테스트라고 부르지 않음."
+    ],
+    "live_db_tested": false,
+    "api_server_deployed": false,
+    "training_performed": false,
+    "attached_dump_audit": {
+      "station_rows": 169,
+      "available_stock_rows": 168,
+      "stock_range": [
+        "2026-12-03 15:00:00",
+        "2026-12-10 15:00:00"
+      ],
+      "forecast_range": [
+        "2026-12-10 16:00:00",
+        "2026-12-12 15:00:00"
+      ],
+      "joined_weather_rows": 0,
+      "matching_previous_stock_rows": 145,
+      "stock_disagreements": 0
+    },
+    "validation_note": "2023~2024 학습. 2025 및 확보한 2026년은 비교/점검에 사용. 평가 자료로 재학습하지 않음."
+  }
+}

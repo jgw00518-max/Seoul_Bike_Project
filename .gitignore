@@ -1,8 +1,58 @@
-# Created by https://www.toptal.com/developers/gitignore/api/windows,macos,visualstudiocode,flutter
-# Edit at https://www.toptal.com/developers/gitignore?templates=windows,macos,visualstudiocode,flutter
+# =============================================================================
+# Seoul Bike Project - Root .gitignore
+# Monorepo: Flutter (seoul_bike, seoul_bike_admin, seoul_bike_client)
+#         + Python / FastAPI (seoul_bike_api)
+# =============================================================================
 
-### Flutter ###
-# Flutter/Dart/Pub related
+# -----------------------------------------------------------------------------
+# 1. Secrets & Environment Variables
+# -----------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+**/*.keystore
+**/*.jks
+**/android/key.properties
+**/android/local.properties
+**/google-services.json
+**/GoogleService-Info.plist
+
+# -----------------------------------------------------------------------------
+# 2. Python / FastAPI / ML (seoul_bike_api)
+# -----------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+pip-wheel-metadata/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# (선택) 학습 모델(.joblib)을 Git LFS나 외부 스토리지로 분리할 경우 아래 주석 해제
+# seoul_bike_api/models/*.joblib
+
+# -----------------------------------------------------------------------------
+# 3. Flutter / Dart / Pub
+# -----------------------------------------------------------------------------
 **/doc/api/
 .dart_tool/
 .flutter-plugins
@@ -11,25 +61,39 @@
 .packages
 .pub-cache/
 .pub/
-build/
-coverage/
-lib/generated_plugin_registrant.dart
-# For library packages, don’t commit the pubspec.lock file.
-# Regenerating the pubspec.lock file lets you test your package against the latest compatible versions of its dependencies.
-# See https://dart.dev/guides/libraries/private-files#pubspeclock
-#pubspec.lock
+**/build/
+**/coverage/
+**/lib/generated_plugin_registrant.dart
+app.*.symbols
+app.*.map.json
+.build/
+.buildlog/
+.swiftpm/
+migrate_working_dir/
 
-# Android related
-**/android/**/gradle-wrapper.jar
-**/android/.gradle
+# 라이브러리 패키지는 pubspec.lock 제외 (앱 패키지의 pubspec.lock은 유지)
+seoul_bike_client/pubspec.lock
+
+# -----------------------------------------------------------------------------
+# 4. Android / Gradle
+# -----------------------------------------------------------------------------
+**/android/.gradle/
+**/android/.cxx/
 **/android/captures/
+**/android/**/gradle-wrapper.jar
 **/android/gradlew
 **/android/gradlew.bat
-**/android/key.properties
-**/android/local.properties
 **/android/**/GeneratedPluginRegistrant.java
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+*.apk
+*.aab
+*.class
 
-# iOS/XCode related
+# -----------------------------------------------------------------------------
+# 5. iOS / Xcode
+# -----------------------------------------------------------------------------
 **/ios/**/*.mode1v3
 **/ios/**/*.mode2v3
 **/ios/**/*.moved-aside
@@ -44,7 +108,7 @@ lib/generated_plugin_registrant.dart
 **/ios/**/Pods/
 **/ios/**/.symlinks/
 **/ios/**/profile
-**/ios/**/xcuserdata
+**/ios/**/xcuserdata/
 **/ios/.generated/
 **/ios/Flutter/.last_build_id
 **/ios/Flutter/App.framework
@@ -57,28 +121,59 @@ lib/generated_plugin_registrant.dart
 **/ios/Flutter/flutter_export_environment.sh
 **/ios/ServiceDefinitions.json
 **/ios/Runner/GeneratedPluginRegistrant.*
+*.ipa
 
-# Exceptions to above rules.
 !**/ios/**/default.mode1v3
 !**/ios/**/default.mode2v3
 !**/ios/**/default.pbxuser
 !**/ios/**/default.perspectivev3
-!/packages/flutter_tools/test/data/dart_dependencies_test/**/.packages
 
-### macOS ###
-# General
+# -----------------------------------------------------------------------------
+# 6. IDE & Editors (VS Code, IntelliJ / Android Studio, Vim)
+# -----------------------------------------------------------------------------
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/*.code-snippets
+.history/
+*.vsix
+
+.idea/
+*.iml
+*.ipr
+*.iws
+
+*.swp
+*.swo
+*~
+*.tmp
+*.bak
+
+# -----------------------------------------------------------------------------
+# 7. OS Generated Files (Windows, macOS, Linux)
+# -----------------------------------------------------------------------------
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+*.lnk
+
+# macOS
 .DS_Store
 .AppleDouble
 .LSOverride
-
-# Icon must end with two \r
-Icon
-
-
-# Thumbnails
 ._*
-
-# Files that might appear in the root of a volume
 .DocumentRevisions-V100
 .fseventsd
 .Spotlight-V100
@@ -86,61 +181,9 @@ Icon
 .Trashes
 .VolumeIcon.icns
 .com.apple.timemachine.donotpresent
-
-# Directories potentially created on remote AFP share
 .AppleDB
 .AppleDesktop
 Network Trash Folder
 Temporary Items
 .apdisk
-
-### macOS Patch ###
-# iCloud generated files
 *.icloud
-
-### VisualStudioCode ###
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-!.vscode/*.code-snippets
-
-# Local History for Visual Studio Code
-.history/
-
-# Built Visual Studio Code Extensions
-*.vsix
-
-### VisualStudioCode Patch ###
-# Ignore all local history of files
-.history
-.ionide
-
-### Windows ###
-# Windows thumbnail cache files
-Thumbs.db
-Thumbs.db:encryptable
-ehthumbs.db
-ehthumbs_vista.db
-
-# Dump file
-*.stackdump
-
-# Folder config file
-[Dd]esktop.ini
-
-# Recycle Bin used on file shares
-$RECYCLE.BIN/
-
-# Windows Installer files
-*.cab
-*.msi
-*.msix
-*.msm
-*.msp
-
-# Windows shortcuts
-*.lnk
-
-# End of https://www.toptal.com/developers/gitignore/api/windows,macos,visualstudiocode,flutter

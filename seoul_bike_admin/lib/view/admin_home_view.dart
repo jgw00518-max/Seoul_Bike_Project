@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:seoul_bike_client/seoul_bike_client.dart';
 
-import '../model/admin_models.dart';
 import '../vm/admin_view_model.dart';
 
 const _green = Color(0xff087c58);
@@ -76,8 +76,19 @@ class _AdminHomeViewState extends State<AdminHomeView> {
           '따릉이 운영관리',
           style: TextStyle(fontWeight: FontWeight.w800, color: _ink),
         ),
-        actions: const [
-          Padding(padding: EdgeInsets.only(right: 16), child: _Tag('모의 운영')),
+        actions: [
+          if (vm.isSnapshot)
+            const Padding(
+              padding: EdgeInsets.only(right: 4),
+              child: _Tag('기록 재생'),
+            ),
+          IconButton(
+            tooltip: '운영 현황 새로고침',
+            onPressed: vm.loadingStations || vm.loadingRisk
+                ? null
+                : vm.refreshDashboard,
+            icon: const Icon(Icons.refresh),
+          ),
         ],
       ),
       body: SafeArea(
@@ -119,7 +130,6 @@ class _AdminHomeViewState extends State<AdminHomeView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Caption('운영 현황 · 모의 데이터'),
               Text(
                 '대여소 관제센터',
                 style: TextStyle(
@@ -131,44 +141,42 @@ class _AdminHomeViewState extends State<AdminHomeView> {
             ],
           ),
         ),
-        _Tag(switch (vm.status) {
-          CollectionStatus.normal => '정상',
-          CollectionStatus.fallback => '주의',
-          CollectionStatus.blocked => '제한',
-        }, warning: vm.status != CollectionStatus.normal),
+        _Tag(vm.schedulerLabel),
       ],
     ),
-    if (vm.status != CollectionStatus.normal) _Warning(vm.status),
+    if (vm.loadingStations) const LinearProgressIndicator(),
+    if (vm.stationError case final error?) _Caption(error),
     const SizedBox(height: 14),
     Row(
       children: [
         Expanded(child: _Metric('등록 대여소', '${vm.stations.length}곳')),
         const SizedBox(width: 10),
-        Expanded(child: _Metric('고갈 위험', '${vm.atRisk}곳', warning: true)),
+        Expanded(
+          child: _Metric(
+            '고갈 위험',
+            vm.riskForecasts == 0
+                ? (vm.loadingStations || vm.loadingRisk ? '조회 중' : '조회 불가')
+                : '${vm.atRisk}/${vm.riskForecasts}곳',
+            warning: vm.atRisk > 0,
+          ),
+        ),
       ],
     ),
     const SizedBox(height: 10),
     Row(
       children: [
-        Expanded(child: _Metric('현재 보유량', '${vm.totalStock}대')),
+        Expanded(
+          child: _Metric(
+            vm.reportedCount < vm.stations.length ? '조회된 보유량' : '현재 보유량',
+            vm.reportedCount == 0 ? '—' : '${vm.totalStock}대',
+          ),
+        ),
         const SizedBox(width: 10),
         Expanded(child: _Metric('미완료 지시', '${vm.pending}건')),
       ],
     ),
-    _Panel('1시간 주기 데이터 수집', [
-      for (final label in ['기상 정보', '대여 / 반납 정보', '자전거 보유량 · 거치대 정보'])
-        _Record([
-          Row(
-            children: [
-              Expanded(child: Text(label)),
-              _Tag(
-                vm.status == CollectionStatus.normal ? '정상 예시' : '확인 필요',
-                warning: vm.status != CollectionStatus.normal,
-              ),
-            ],
-          ),
-        ]),
-      const _Caption('스케줄러 상태 표시 예시'),
+    _Panel('데이터 수집', [
+      ..._collectionRows(vm),
       _secondary('점검 및 수집 관리', () => vm.openTab(1)),
     ]),
     _Panel('48시간 내 고갈 위험 경고', [
@@ -177,8 +185,32 @@ class _AdminHomeViewState extends State<AdminHomeView> {
     ]),
   ];
 
-  Widget _risk(AdminViewModel vm, AdminStation station) {
-    final hour = vm.depletionHour(station);
+  List<Widget> _collectionRows(AdminViewModel vm) => [
+    for (final (label, status) in [
+      ('기상 정보', vm.collectionLabel('integrated', 'weather_air_forecast')),
+      ('대여 / 반납 정보', vm.collectionLabel('integrated', 'bike_hourly_history')),
+      ('자전거 보유량', vm.collectionLabel('stock')),
+    ])
+      _Record([
+        Row(
+          children: [
+            Expanded(child: Text(label)),
+            _Tag(status, warning: status == '오류' || status == '일부 누락'),
+          ],
+        ),
+      ]),
+  ];
+
+  Widget _risk(AdminViewModel vm, BikeStation station) {
+    final point = vm.depletion(station);
+    final hasForecast = vm.hasForecast(station.id);
+    final status = point != null
+        ? '위험'
+        : hasForecast
+        ? '안정'
+        : vm.loadingRisk
+        ? '예측 조회 중'
+        : '예측 불가';
     return _Record([
       Row(
         children: [
@@ -188,15 +220,14 @@ class _AdminHomeViewState extends State<AdminHomeView> {
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          _Tag(hour == null ? '● 안정' : '● 위험', warning: hour != null),
+          _Tag(status, warning: point != null),
         ],
       ),
-      _Caption(
-        hour == null
-            ? '현재 ${station.stock}대'
-            : '현재 ${station.stock}대 · $hour시간 후 3대 이하 예상',
-      ),
-      if (hour != null) _secondary('보충 지시', () => vm.openDispatch(station)),
+      _Caption('관측 재고 · ${station.availableLabel}'),
+      if (point != null) ...[
+        _Caption('${seoulTimeLabel(point.targetAt)} (KST) · 3대 이하 예상'),
+        _secondary('보충 지시', () => vm.openDispatch(station)),
+      ],
     ]);
   }
 
@@ -225,35 +256,12 @@ class _AdminHomeViewState extends State<AdminHomeView> {
           _start = null;
           _end = null;
         });
-        _message('점검 일정 등록 완료 (모의)');
+        _message('점검 일정을 이 앱에 등록했습니다.');
       }),
-      const _Caption('아래에서 데이터 수집 및 복구 상황을 모의 설정할 수 있습니다.'),
     ]),
-    _Panel('수집 복구 시뮬레이션', [
-      DropdownButtonFormField<CollectionStatus>(
-        initialValue: vm.status,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: '데이터 상태'),
-        items: const [
-          DropdownMenuItem(
-            value: CollectionStatus.normal,
-            child: Text('연속 12시간 확보 · 정상'),
-          ),
-          DropdownMenuItem(
-            value: CollectionStatus.fallback,
-            child: Text('재수집 실패 · 대체 데이터 사용'),
-          ),
-          DropdownMenuItem(
-            value: CollectionStatus.blocked,
-            child: Text('연속 데이터 부족 · 서비스 제한'),
-          ),
-        ],
-        onChanged: (value) {
-          if (value != null) vm.setStatus(value);
-        },
-      ),
-      if (vm.status != CollectionStatus.normal) _Warning(vm.status),
-      _secondary('누락 데이터 재수집 요청', () => _message('재수집 요청 시뮬레이션 완료')),
+    _Panel('수집 상태', [
+      ..._collectionRows(vm),
+      if (!vm.loadingCollection) _secondary('수집 현황 새로고침', vm.loadCollection),
     ]),
     _Panel('등록된 점검 일정', [
       if (vm.plans.isEmpty) const _Empty('등록된 일정 없음'),
@@ -273,31 +281,36 @@ class _AdminHomeViewState extends State<AdminHomeView> {
 
   List<Widget> _dispatch(AdminViewModel vm) => [
     _Panel('자전거 재배치 지시', [
-      _stationField('보충 대상 대여소', vm, vm.destinationIndex, vm.setDestination),
-      const SizedBox(height: 12),
-      _stationField('공급 대여소', vm, vm.sourceIndex, vm.setSource),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: _Caption(
-          '공급 후보 · ${vm.stations[vm.sourceIndex].name} · 현재 ${vm.stations[vm.sourceIndex].stock}대 (예시). 공급소 안전 재고는 5대입니다.',
+      if (vm.stations.length < 2)
+        const _Caption('재배치에 필요한 대여소를 불러오면 지시를 등록할 수 있습니다.')
+      else ...[
+        _stationField('보충 대상 대여소', vm, vm.destinationId, vm.setDestination),
+        const SizedBox(height: 12),
+        _stationField('공급 대여소', vm, vm.sourceId, vm.setSource),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 10),
+          child: _Caption('공급소 안전 재고는 5대입니다.'),
         ),
-      ),
-      TextField(
-        controller: _quantity,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: const InputDecoration(labelText: '이동 수량'),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _worker,
-        decoration: const InputDecoration(labelText: '담당자', hintText: '담당자 이름'),
-      ),
-      _primary('재배치 지시 등록', () {
-        final error = vm.dispatch(int.tryParse(_quantity.text), _worker.text);
-        _message(error ?? '재배치 지시 등록 완료 (모의)');
-        if (error == null) _worker.clear();
-      }),
+        TextField(
+          controller: _quantity,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(labelText: '이동 수량'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _worker,
+          decoration: const InputDecoration(
+            labelText: '담당자',
+            hintText: '담당자 이름',
+          ),
+        ),
+        _primary('재배치 지시 등록', () {
+          final error = vm.dispatch(int.tryParse(_quantity.text), _worker.text);
+          _message(error ?? '재배치 지시를 이 앱에 등록했습니다.');
+          if (error == null) _worker.clear();
+        }),
+      ],
     ]),
     _Panel('지시 내역', [
       if (vm.orders.isEmpty) const _Empty('등록된 지시 없음'),
@@ -324,18 +337,19 @@ class _AdminHomeViewState extends State<AdminHomeView> {
   Widget _stationField(
     String label,
     AdminViewModel vm,
-    int value,
+    int? value,
     ValueChanged<int> change,
   ) => DropdownButtonFormField<int>(
+    key: ValueKey((label, value)),
     initialValue: value,
     isExpanded: true,
     decoration: InputDecoration(labelText: label),
     items: [
-      for (var index = 0; index < vm.stations.length; index++)
+      for (final station in vm.stations)
         DropdownMenuItem(
-          value: index,
+          value: station.id,
           child: Text(
-            '${vm.stations[index].name} (${vm.stations[index].stock}대)',
+            '${station.name} (${station.availableLabel})',
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -491,32 +505,6 @@ class _Metric extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _Warning extends StatelessWidget {
-  const _Warning(this.status);
-  final CollectionStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final blocked = status == CollectionStatus.blocked;
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: blocked ? const Color(0xffffeee6) : const Color(0xfffff4df),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        blocked
-            ? '예측 서비스 제한 중 · 연속 12시간 데이터 확보 후 재개'
-            : '일부 데이터가 누락되어 예측이 부정확할 수 있습니다. (대체 데이터 사용 예시)',
-        style: TextStyle(
-          color: blocked ? const Color(0xffa6472d) : const Color(0xff805110),
-        ),
-      ),
-    );
-  }
 }
 
 class _Empty extends StatelessWidget {

@@ -1,0 +1,9 @@
+# Dart library package build & cache artifacts
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+doc/api/
+pubspec.lock
