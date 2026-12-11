@@ -126,3 +126,59 @@ String seoulTimeLabel(DateTime time) {
   final minute = seoul.minute.toString().padLeft(2, '0');
   return '${seoul.month}월 ${seoul.day}일 $hour:$minute';
 }
+
+/// 송파 지역의 한 시간 예보와 상세 기상 정보입니다.
+class HourlyWeather {
+  const HourlyWeather({
+    required this.targetAt,
+    this.weatherCode,
+    this.temperature,
+    this.precipitation,
+    this.windSpeed,
+    this.humidity,
+    this.snowfall,
+  });
+
+  factory HourlyWeather.fromJson(Map<String, dynamic> json) => HourlyWeather(
+    targetAt: DateTime.parse(json['target_at'] as String),
+    weatherCode: (json['weather_code'] as num?)?.toInt(),
+    temperature: (json['temperature'] as num?)?.toDouble(),
+    precipitation: (json['precipitation'] as num?)?.toDouble(),
+    windSpeed: (json['wind_speed'] as num?)?.toDouble(),
+    humidity: (json['humidity'] as num?)?.toDouble(),
+    snowfall: (json['snowfall'] as num?)?.toDouble(),
+  );
+
+  final DateTime targetAt;
+  final int? weatherCode;
+  final double? temperature;
+  final double? precipitation;
+  final double? windSpeed;
+  final double? humidity;
+  final double? snowfall;
+
+  (String, String) get condition => switch (weatherCode) {
+    0 || 1 => ('☀️', '맑음'),
+    2 => ('⛅', '부분적으로 흐림'),
+    3 => ('☁️', '흐림'),
+    45 || 48 => ('🌫️', '안개'),
+    51 ||
+    53 ||
+    55 ||
+    56 ||
+    57 ||
+    61 ||
+    63 ||
+    65 ||
+    66 ||
+    67 ||
+    80 ||
+    81 ||
+    82 => ('🌧️', '비'),
+    71 || 73 || 75 || 77 || 85 || 86 => ('❄️', '눈'),
+    95 || 96 || 97 || 99 => ('⛈️', '뇌우'),
+    _ when (snowfall ?? 0) > 0 => ('❄️', '눈'),
+    _ when (precipitation ?? 0) > 0 => ('🌧️', '강수'),
+    _ => ('❔', '날씨 상태 정보 없음'),
+  };
+}

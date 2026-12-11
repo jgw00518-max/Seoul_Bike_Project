@@ -13,10 +13,12 @@ class MyApp extends StatelessWidget {
   const MyApp({
     super.key,
     this.repository,
+    this.now,
     this.preferences = const AndroidFavoritePreferences(),
   });
 
   final BikeRepository? repository;
+  final DateTime Function()? now;
   final FavoritePreferences preferences;
 
   @override
@@ -36,6 +38,7 @@ class MyApp extends StatelessWidget {
             repository ?? ApiBikeRepository(api!),
             preferences,
             onDispose: api?.close,
+            now: now,
           );
         });
       }),

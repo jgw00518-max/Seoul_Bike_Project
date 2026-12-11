@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:seoul_bike_client/seoul_bike_client.dart';
@@ -137,6 +138,7 @@ class _MapPage extends StatelessWidget {
           const _Panel(child: Text('지도에 표시할 즐겨찾기 대여소가 없습니다.'))
         else
           _StationMap(vm: vm),
+        _WeatherPanel(vm: vm),
         if (station != null) ...[
           _Panel(
             child: Column(
@@ -197,60 +199,70 @@ class _MapPage extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final hour in [1, 12, 24, 48])
-                      ChoiceChip(
-                        label: Text('$hour시간'),
-                        selected: vm.hour == hour,
-                        onSelected: (_) => vm.setHour(hour),
-                      ),
-                  ],
-                ),
                 Row(
+                  spacing: 6,
                   children: [
-                    IconButton(
-                      tooltip: '1시간 줄이기',
-                      onPressed: vm.hour > 1
-                          ? () => vm.setHour(vm.hour - 1)
-                          : null,
-                      icon: const Icon(Icons.remove),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: vm.hour.toDouble(),
-                        min: 1,
-                        max: 48,
-                        divisions: 47,
-                        label: '${vm.hour}시간 후',
-                        onChanged: (value) => vm.setHour(value.round()),
+                    for (final hours in [6, 12, 24, 48])
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                          ),
+                          onPressed: vm.loadingResult
+                              ? null
+                              : () {
+                                  if (hours == 48) {
+                                    vm.requestPrediction(horizon: hours);
+                                    return;
+                                  }
+                                  vm.setTarget(
+                                    vm.firstTarget.add(Duration(hours: hours)),
+                                  );
+                                  vm.requestPrediction();
+                                },
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('$hours시간 후'),
+                          ),
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: '1시간 늘리기',
-                      onPressed: vm.hour < 48
-                          ? () => vm.setHour(vm.hour + 1)
-                          : null,
-                      icon: const Icon(Icons.add),
-                    ),
                   ],
                 ),
-                Text('최근 관측 기준 ${vm.hour}시간 후'),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: vm.loadingResult ? null : vm.requestPrediction,
-                    child: Text(vm.loadingResult ? '불러오는 중' : '보유량 예측하기'),
+                    onPressed: vm.loadingResult
+                        ? null
+                        : () async {
+                            final target = await showModalBottomSheet<DateTime>(
+                              context: context,
+                              builder: (_) => _PredictionTimePicker(
+                                first: vm.firstTarget,
+                                target: vm.target,
+                              ),
+                            );
+                            if (target == null || !context.mounted) return;
+                            vm.setTarget(target);
+                            await vm.requestPrediction();
+                          },
+                    child: const Text('시간 선택'),
                   ),
                 ),
+                const SizedBox(height: 10),
                 if (vm.resultError case final error?) Text(error),
                 if (vm.result case final result?)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('${result.hour}시간 후 예측'),
-                    subtitle: Text('${seoulTimeLabel(result.targetAt)} (KST)'),
+                    title: const Text('대여가능대수 예측'),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${seoulTimeLabel(result.targetAt)} (KST)'),
+                        const SizedBox(height: 4),
+                        _ForecastStockBadge(count: result.available.round()),
+                      ],
+                    ),
                     trailing: Text(
                       result.availableLabel,
                       style: Theme.of(
@@ -258,8 +270,6 @@ class _MapPage extends StatelessWidget {
                       ).textTheme.headlineSmall?.copyWith(color: _green),
                     ),
                   ),
-                if (vm.result?.degraded == true)
-                  const Text('일부 입력이 누락되었거나 관측이 지연된 예측입니다.'),
                 TextButton.icon(
                   onPressed: () => vm.openTab(1),
                   icon: const Icon(Icons.show_chart),
@@ -352,8 +362,6 @@ class _ForecastPage extends StatelessWidget {
                         Flexible(child: Text(label)),
                       ],
                     ),
-                if (points.any((point) => point.degraded))
-                  const Text('일부 입력이 누락되었거나 관측이 지연된 구간이 있습니다.'),
               ],
             ],
           ),
@@ -474,6 +482,115 @@ class _StationTile extends StatelessWidget {
     subtitle: Text('${station.id}번 · ${station.availableLabel}'),
     trailing: TextButton(onPressed: onTap, child: const Text('선택')),
   );
+}
+
+/// 시간별 예보를 가로로 보여 주고 선택한 시각의 상세 정보를 엽니다.
+class _WeatherPanel extends StatelessWidget {
+  const _WeatherPanel({required this.vm});
+
+  final BikeViewModel vm;
+
+  String _value(double? value, String unit) =>
+      value == null ? '정보 없음' : '${value.toStringAsFixed(1)}$unit';
+
+  void _showDetails(BuildContext context, HourlyWeather weather) {
+    final (emoji, condition) = weather.condition;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${seoulTimeLabel(weather.targetAt)} 예보'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$emoji $condition'),
+              const SizedBox(height: 8),
+              Text('기온  ${_value(weather.temperature, ' °C')}'),
+              Text('풍속  ${_value(weather.windSpeed, ' m/s')}'),
+              Text('습도  ${_value(weather.humidity, ' %')}'),
+              Text('강수량  ${_value(weather.precipitation, ' mm')}'),
+              Text('적설량  ${_value(weather.snowfall, ' cm')}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('닫기'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('송파 시간별 날씨', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          if (vm.weather.isEmpty)
+            if (vm.loadingWeather)
+              const LinearProgressIndicator()
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      vm.weatherUnavailable
+                          ? '예보를 불러오지 못했습니다.'
+                          : '표시할 예보가 없습니다.',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: vm.loadWeather,
+                    child: const Text('다시 시도'),
+                  ),
+                ],
+              )
+          else
+            SizedBox(
+              height: 106,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: vm.weather.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final weather = vm.weather[index];
+                  final (emoji, condition) = weather.condition;
+                  final time = weather.targetAt.toUtc().add(
+                    const Duration(hours: 9),
+                  );
+                  return Tooltip(
+                    message: '${seoulTimeLabel(weather.targetAt)} $condition',
+                    child: OutlinedButton(
+                      onPressed: () => _showDetails(context, weather),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('${time.day}일 ${time.hour}시'),
+                          Text(emoji, style: const TextStyle(fontSize: 24)),
+                          Text(_value(weather.temperature, '°')),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Panel extends StatelessWidget {
@@ -706,4 +823,99 @@ class _ForecastPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ForecastPainter oldDelegate) =>
       oldDelegate.points != points;
+}
+
+/// 선택 가능한 정시를 날짜와 함께 보여 주는 시간 선택기입니다.
+class _PredictionTimePicker extends StatefulWidget {
+  const _PredictionTimePicker({required this.first, required this.target});
+
+  final DateTime first;
+  final DateTime target;
+
+  @override
+  State<_PredictionTimePicker> createState() => _PredictionTimePickerState();
+}
+
+class _PredictionTimePickerState extends State<_PredictionTimePicker> {
+  late int _index;
+  late final FixedExtentScrollController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.target.difference(widget.first).inHours.clamp(0, 48);
+    _controller = FixedExtentScrollController(initialItem: _index);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  DateTime _targetAt(int index) => widget.first.add(Duration(hours: index));
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '이용 시각 선택 (KST)',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            SizedBox(
+              height: 200,
+              child: CupertinoPicker.builder(
+                scrollController: _controller,
+                itemExtent: 40,
+                childCount: 49,
+                onSelectedItemChanged: (index) => _index = index,
+                itemBuilder: (_, index) =>
+                    Center(child: Text(seoulTimeLabel(_targetAt(index)))),
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(_targetAt(_index)),
+              child: const Text('보유량 예측하기'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 화면에 표시되는 예측 대수를 기준으로 대여 가능 상태를 안내합니다.
+class _ForecastStockBadge extends StatelessWidget {
+  const _ForecastStockBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = switch (count) {
+      >= 10 => ('여유 · 대여 가능 예상', _green),
+      >= 4 => ('보통 · 대여 가능 예상', const Color(0xff8a5700)),
+      _ => ('부족 · 대여 주의 예상', const Color(0xffb3261e)),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
 }

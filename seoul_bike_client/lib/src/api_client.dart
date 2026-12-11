@@ -32,6 +32,14 @@ class BikeApiClient {
     ], isSnapshot: json['source'] == 'snapshot');
   }
 
+  Future<List<HourlyWeather>> fetchWeather() async {
+    final json = await _get('app/weather');
+    return [
+      for (final item in json['hours'] as List<dynamic>)
+        HourlyWeather.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
   Future<ForecastSeries> fetchForecast(
     int stationId, {
     int hours = 48,

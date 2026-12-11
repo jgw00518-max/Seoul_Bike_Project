@@ -835,12 +835,17 @@ def sync_rent_return_to_db(
     }
 
 
+# Weather codes are display metadata from the latest successful collection.
+_app_weather_codes: dict[datetime, int] = {}
+
+
 def sync_openmeteo_48h_to_db(now: datetime) -> dict:
+    global _app_weather_codes
     _check_shutdown()
     weather_params = {
         "latitude": OPEN_METEO_LAT,
         "longitude": OPEN_METEO_LON,
-        "hourly": "temperature_2m,precipitation,wind_speed_10m,relative_humidity_2m,snowfall",
+        "hourly": "temperature_2m,precipitation,wind_speed_10m,relative_humidity_2m,snowfall,weather_code",
         "wind_speed_unit": "ms",
         "timezone": "Asia/Seoul",
         "forecast_days": 3,
@@ -897,6 +902,11 @@ def sync_openmeteo_48h_to_db(now: datetime) -> dict:
     ]
     _check_shutdown()
     upserted = upsert_weather_air_forecast(db_rows)
+    _app_weather_codes = {
+        datetime.fromisoformat(hour): int(code)
+        for hour, code in zip(w_hourly["time"], w_hourly.get("weather_code") or [])
+        if code is not None
+    }
     return {
         "upserted_rows": upserted,
         "start_time": str(target_index[0]),
@@ -1317,6 +1327,38 @@ def _raise_for_forecast_exception(exc: Exception, prefix: str) -> None:
 @app.get("/app/stations", tags=["앱"])
 def get_app_stations():
     return list_app_stations()
+
+
+@app.get("/app/weather", tags=["앱"])
+def get_app_weather():
+    """송파 지역의 저장된 시간별 예보와 표시용 날씨 코드를 반환합니다."""
+    start = forecast_clock().replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    end = start + timedelta(hours=48)
+    with closing(connect()) as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT dt, temperature, precipitation, wind_speed, humidity, snowfall
+            FROM weather_air_forecast
+            WHERE dt >= %s AND dt < %s
+            ORDER BY dt
+            """,
+            (start.isoformat(sep=" "), end.isoformat(sep=" ")),
+        )
+        rows = cursor.fetchall()
+
+    codes = _app_weather_codes if snapshot is None else {}
+    hours = []
+    for row in rows:
+        dt = pd.Timestamp(row["dt"]).to_pydatetime()
+        hours.append({
+            "target_at": dt.replace(tzinfo=KST).isoformat(),
+            "weather_code": codes.get(dt),
+            **{
+                field: float(row[field]) if row[field] is not None else None
+                for field in ("temperature", "precipitation", "wind_speed", "humidity", "snowfall")
+            },
+        })
+    return {"hours": hours}
 
 
 @app.get("/app/stations/{station_id}/predictions", tags=["앱"])

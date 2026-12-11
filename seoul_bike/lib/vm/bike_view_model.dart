@@ -8,7 +8,12 @@ import '../repository/bike_repository.dart';
 import '../repository/favorite_preferences.dart';
 
 class BikeViewModel extends GetxController {
-  BikeViewModel(this._repository, this._preferences, {this.onDispose});
+  BikeViewModel(
+    this._repository,
+    this._preferences, {
+    this.onDispose,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   final BikeRepository _repository;
   final FavoritePreferences _preferences;
@@ -22,7 +27,16 @@ class BikeViewModel extends GetxController {
   BikeForecast? result;
   int tab = 0;
   int selectionVersion = 0;
-  int hour = 1;
+  final DateTime Function() _now;
+  DateTime? _selectedTarget;
+
+  /// 다음 정시부터 48시간 뒤 정시까지 앱에서 선택할 수 있는 시각입니다.
+  DateTime get firstTarget {
+    final now = _now().toUtc();
+    return DateTime.utc(now.year, now.month, now.day, now.hour + 1);
+  }
+
+  DateTime get target => _selectedTarget ?? firstTarget;
   int range = 24;
   String query = '';
   String? stationError;
@@ -35,6 +49,10 @@ class BikeViewModel extends GetxController {
   bool isSnapshot = false;
   int _forecastRequest = 0;
   int _pointRequest = 0;
+  List<HourlyWeather> weather = [];
+  bool loadingWeather = false;
+  bool weatherUnavailable = false;
+  Timer? _weatherRefresh;
 
   bool isFavorite(int stationId) => _favorites.contains(stationId);
   bool isRemovalPending(int stationId) =>
@@ -72,6 +90,11 @@ class BikeViewModel extends GetxController {
   void onInit() {
     super.onInit();
     unawaited(_load());
+    unawaited(loadWeather());
+    _weatherRefresh = Timer.periodic(
+      const Duration(minutes: 30),
+      (_) => unawaited(loadWeather()),
+    );
   }
 
   Future<void> _load() async {
@@ -86,6 +109,25 @@ class BikeViewModel extends GetxController {
       // Widget tests can use an in-memory preferences implementation.
     }
     if (!isClosed) await loadStations();
+  }
+
+  /// 공통 지역 예보를 대여소 및 재고 예측과 별도로 갱신합니다.
+  Future<void> loadWeather() async {
+    if (loadingWeather || isClosed) return;
+    loadingWeather = true;
+    weatherUnavailable = false;
+    update();
+    try {
+      final data = await _repository.fetchWeather();
+      if (!isClosed) weather = data;
+    } catch (_) {
+      if (!isClosed) weatherUnavailable = true;
+    } finally {
+      if (!isClosed) {
+        loadingWeather = false;
+        update();
+      }
+    }
   }
 
   Future<void> loadStations() async {
@@ -211,10 +253,9 @@ class BikeViewModel extends GetxController {
     }
   }
 
-  void setHour(int value) {
-    final next = value.clamp(1, 48);
-    if (hour == next) return;
-    hour = next;
+  void setTarget(DateTime value) {
+    if (_selectedTarget == value) return;
+    _selectedTarget = value;
     _clearResult();
     update();
   }
@@ -240,23 +281,32 @@ class BikeViewModel extends GetxController {
     }
   }
 
-  Future<void> requestPrediction() async {
+  /// 지정한 시각을 조회하거나, 관측 기준의 예측 간격을 직접 요청합니다.
+  Future<void> requestPrediction({int? horizon}) async {
     final station = selected;
     if (station == null || loadingResult) return;
+    final requestedTarget = target;
+    final first = firstTarget;
+    if (horizon == null &&
+        (requestedTarget.isBefore(first) ||
+            requestedTarget.isAfter(first.add(const Duration(hours: 48))))) {
+      _clearResult();
+      resultError = '선택할 수 있는 시간이 지났습니다. 시간을 다시 선택해 주세요.';
+      update();
+      return;
+    }
     final request = ++_pointRequest;
-    final requestedHour = hour;
     result = null;
     resultError = null;
     loadingResult = true;
     update();
     try {
-      final data = await _repository.fetchForecast(
-        station.id,
-        hour: requestedHour,
-      );
+      final data = await _repository.fetchForecast(station.id, hour: horizon);
       if (isClosed || request != _pointRequest) return;
       final index = data.predictions.indexWhere(
-        (point) => point.hour == requestedHour,
+        (point) => horizon == null
+            ? point.targetAt.isAtSameMomentAs(requestedTarget)
+            : point.hour == horizon,
       );
       if (index >= 0) {
         result = data.predictions[index];
@@ -307,6 +357,7 @@ class BikeViewModel extends GetxController {
 
   @override
   void onClose() {
+    _weatherRefresh?.cancel();
     for (final timer in _pendingRemovals.values) {
       timer.cancel();
     }

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -30,6 +31,17 @@ class TestRepository implements BikeRepository {
   ], isSnapshot: false);
 
   @override
+  Future<List<HourlyWeather>> fetchWeather() async => [
+    for (var hour = 4; hour < 16; hour++)
+      HourlyWeather(
+        targetAt: DateTime.utc(2026, 12, 10, hour),
+        temperature: 6,
+        weatherCode: 3,
+        windSpeed: 2.5,
+      ),
+  ];
+
+  @override
   Future<ForecastSeries> fetchForecast(
     int stationId, {
     int hours = 48,
@@ -47,6 +59,7 @@ class TestRepository implements BikeRepository {
             hour: step,
             targetAt: start.add(Duration(hours: step)),
             available: 12,
+            degraded: true,
             interval: const ForecastInterval(
               8,
               17,
@@ -80,8 +93,22 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(420, 1120));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MyApp(repository: repository, preferences: MemoryPreferences()),
+      MyApp(
+        repository: repository,
+        preferences: MemoryPreferences(),
+        now: () => DateTime.utc(2026, 12, 10, 6, 30),
+      ),
     );
+    await tester.pumpAndSettle();
+
+    expect(find.text('송파 시간별 날씨'), findsOneWidget);
+    final weather = find.text('10일 13시');
+    await tester.ensureVisible(weather);
+    await tester.tap(weather);
+    await tester.pumpAndSettle();
+    expect(find.text('풍속  2.5 m/s'), findsOneWidget);
+    expect(find.text('☁️ 흐림'), findsOneWidget);
+    await tester.tap(find.text('닫기'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), '1231');
@@ -90,17 +117,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1231번 대여소'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('보유량 예측하기'));
+    final timeButton = find.widgetWithText(FilledButton, '시간 선택');
+    expect(find.text('보유량 예측하기'), findsNothing);
+    await tester.ensureVisible(timeButton);
+    await tester.tap(timeButton);
+    await tester.pumpAndSettle();
+    final picker = tester.widget<CupertinoPicker>(find.byType(CupertinoPicker));
+    expect(picker.childDelegate.estimatedChildCount, 49);
+    picker.scrollController!.jumpToItem(48);
+    await tester.pumpAndSettle();
+    expect(find.text('12월 12일 16:00'), findsOneWidget);
+    picker.scrollController!.jumpToItem(1);
+    await tester.pumpAndSettle();
+    expect(repository.requests, isEmpty);
     await tester.tap(find.text('보유량 예측하기'));
     await tester.pumpAndSettle();
-    expect(find.text('1시간 후 예측'), findsOneWidget);
-    expect(repository.requests.single, (1231, 1, 48));
+    expect(find.byType(CupertinoPicker), findsNothing);
+    expect(find.text('보유량 예측하기'), findsNothing);
+    expect(find.text('대여가능대수 예측'), findsOneWidget);
+    expect(find.text('여유 · 대여 가능 예상'), findsOneWidget);
+    expect(find.text('12월 10일 17:00 (KST)'), findsOneWidget);
+    expect(repository.requests.single, (1231, null, 48));
+
+    for (final hours in [6, 12, 24, 48]) {
+      expect(find.widgetWithText(OutlinedButton, '$hours시간 후'), findsOneWidget);
+    }
+    final shortcut = find.widgetWithText(OutlinedButton, '6시간 후');
+    await tester.ensureVisible(shortcut);
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(2));
+    expect(find.text('12월 10일 22:00 (KST)'), findsOneWidget);
+
+    final lastShortcut = find.widgetWithText(OutlinedButton, '48시간 후');
+    await tester.ensureVisible(lastShortcut);
+    await tester.tap(lastShortcut);
+    await tester.pumpAndSettle();
+    expect(repository.requests.last, (1231, 48, 48));
+    expect(find.text('12월 12일 13:00 (KST)'), findsOneWidget);
 
     await tester.tap(find.text('예측표'));
     await tester.pumpAndSettle();
     expect(find.text('잠실역 6번출구 예측표'), findsOneWidget);
     expect(find.text('모델 예측구간 · 명목 95%'), findsOneWidget);
     expect(find.text('8~17대'), findsWidgets);
+    expect(find.text('일부 입력이 누락되었거나 관측이 지연된 구간이 있습니다.'), findsNothing);
 
     await tester.tap(find.text('48시간'));
     await tester.pumpAndSettle();
