@@ -1329,6 +1329,48 @@ def get_app_stations():
     return list_app_stations()
 
 
+@app.get("/admin/hourly-demand", tags=["관리자 앱"])
+def get_admin_hourly_demand():
+    """최근 7일의 실측 대여·반납을 대여소·평일/주말·이용 시간별로 요약합니다."""
+    end = forecast_clock().replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    start = end - timedelta(days=7)
+    station_ids = tuple(station_catalog)
+    if not station_ids:
+        return {"profiles": []}
+    placeholders = ", ".join(["%s"] * len(station_ids))
+    with closing(connect()) as connection, connection.cursor() as cursor:
+        cursor.execute(
+            f"""
+            SELECT station_id, dt, rent_count, return_count
+            FROM bike_hourly_history
+            WHERE station_id IN ({placeholders}) AND dt >= %s AND dt < %s
+              AND rent_count >= 0 AND return_count >= 0
+            """,
+            (*station_ids, start.isoformat(sep=" "), end.isoformat(sep=" ")),
+        )
+        rows = cursor.fetchall()
+
+    buckets = {}
+    for row in rows:
+        dt = pd.Timestamp(row["dt"])
+        key = int(row["station_id"]), dt.dayofweek >= 5, dt.hour
+        totals = buckets.setdefault(key, [0, 0, 0])
+        totals[0] += int(row["rent_count"])
+        totals[1] += int(row["return_count"])
+        totals[2] += 1
+    return {"profiles": [
+        {
+            "station_id": station_id,
+            "weekend": weekend,
+            "hour": hour,
+            "average_rentals": rentals / samples,
+            "average_returns": returns / samples,
+            "samples": samples,
+        }
+        for (station_id, weekend, hour), (rentals, returns, samples) in sorted(buckets.items())
+    ]}
+
+
 @app.get("/app/weather", tags=["앱"])
 def get_app_weather():
     """송파 지역의 저장된 시간별 예보와 표시용 날씨 코드를 반환합니다."""

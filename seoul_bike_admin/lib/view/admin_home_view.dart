@@ -181,7 +181,7 @@ class _AdminHomeViewState extends State<AdminHomeView> {
     ]),
     _Panel('48시간 내 고갈 위험 경고', [
       for (final station in vm.stations) _risk(vm, station),
-      const _Caption('경고 기준 · 48시간 내 예상 보유량 3대 이하'),
+      const _Caption('경고 기준 · 다음 1시간 예상 순대여량과 여유 3대 · 이용 이력 부족 시 3대 이하'),
     ]),
   ];
 
@@ -225,7 +225,16 @@ class _AdminHomeViewState extends State<AdminHomeView> {
       ),
       _Caption('관측 재고 · ${station.availableLabel}'),
       if (point != null) ...[
-        _Caption('${seoulTimeLabel(point.targetAt)} (KST) · 3대 이하 예상'),
+        _Caption(
+          point.isCurrent
+              ? '현재 재고 ${point.stock.round()}대'
+              : '${seoulTimeLabel(point.at)} (KST) · 예상 ${point.stock.round()}대',
+        ),
+        _Caption(
+          point.usesDemand
+              ? '다음 1시간 필요 ${point.requiredStock}대${point.ratioLabel}'
+              : '기본 기준 · 3대 이하',
+        ),
         _secondary('보충 지시', () => vm.openDispatch(station)),
       ],
     ]);

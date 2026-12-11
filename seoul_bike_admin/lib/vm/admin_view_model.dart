@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:get/get.dart';
 import 'package:seoul_bike_client/seoul_bike_client.dart';
@@ -14,6 +15,7 @@ class AdminViewModel extends GetxController {
   final plans = <MaintenancePlan>[];
   final orders = <DispatchOrder>[];
   final _forecasts = <int, ForecastSeries>{};
+  final _demand = <(int, bool, int), HourlyDemand>{};
 
   List<BikeStation> stations = [];
   Map<String, dynamic>? collection;
@@ -43,14 +45,51 @@ class AdminViewModel extends GetxController {
         );
   }
 
-  BikeForecast? depletion(BikeStation station) {
+  StockRisk _assess(
+    BikeStation station,
+    DateTime at,
+    double stock, {
+    bool isCurrent = false,
+  }) {
+    final local = at.toUtc().add(const Duration(hours: 9));
+    final profile =
+        _demand[(station.id, local.weekday >= DateTime.saturday, local.hour)];
+    final hasDemand =
+        station.capacity > 0 && profile != null && profile.samples >= 2;
+    const reserve = 3;
+    return StockRisk(
+      at: at,
+      stock: stock,
+      capacity: station.capacity,
+      requiredStock: hasDemand
+          ? math
+                    .max(0, profile.averageRentals - profile.averageReturns)
+                    .ceil() +
+                reserve
+          : reserve,
+      usesDemand: hasDemand,
+      isCurrent: isCurrent,
+    );
+  }
+
+  /// 최신 실측과 이후 예측에서 필요한 재고 이하가 처음 되는 시각을 찾습니다.
+  StockRisk? depletion(BikeStation station) {
     final series = _forecasts[station.id];
-    if (series == null) return null;
-    final threshold = series.asOfAt;
+    if (series == null || !hasForecast(station.id)) return null;
+    final asOf = series.asOfAt;
+    final observed = station.observedAt;
+    final stock = station.available;
+    if (observed != null &&
+        stock != null &&
+        !observed.isAfter(asOf) &&
+        asOf.difference(observed) < const Duration(hours: 1)) {
+      final current = _assess(station, asOf, stock.toDouble(), isCurrent: true);
+      if (current.usesDemand && current.isRisk) return current;
+    }
     for (final forecast in series.predictions) {
-      if (forecast.targetAt.isAfter(threshold) && forecast.available <= 3) {
-        return forecast;
-      }
+      if (!forecast.targetAt.isAfter(asOf)) continue;
+      final risk = _assess(station, forecast.targetAt, forecast.available);
+      if (risk.isRisk) return risk;
     }
     return null;
   }
@@ -98,7 +137,18 @@ class AdminViewModel extends GetxController {
   Future<void> _loadForecasts() async {
     loadingRisk = true;
     _forecasts.clear();
+    _demand.clear();
     update();
+    try {
+      final profiles = await _repository.fetchHourlyDemand();
+      if (isClosed) return;
+      for (final profile in profiles) {
+        _demand[(profile.stationId, profile.weekend, profile.hour)] = profile;
+      }
+    } catch (_) {
+      // 예측 조회를 계속하고 대여·반납 이력이 없으면 기본 기준을 적용합니다.
+    }
+    if (isClosed) return;
     // Limit concurrent model requests while updating each result as it arrives.
     final pendingStations = stations.iterator;
     Future<void> loadNext() async {

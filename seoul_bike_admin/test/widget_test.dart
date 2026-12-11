@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:seoul_bike_admin/main.dart';
+import 'package:seoul_bike_admin/model/admin_models.dart';
 import 'package:seoul_bike_admin/repository/admin_repository.dart';
 import 'package:seoul_bike_admin/vm/admin_view_model.dart';
 import 'package:seoul_bike_client/seoul_bike_client.dart';
@@ -28,6 +29,18 @@ class TestAdminRepository implements AdminRepository {
   ], isSnapshot: false);
 
   @override
+  Future<List<HourlyDemand>> fetchHourlyDemand() async => const [
+    HourlyDemand(
+      stationId: 1210,
+      weekend: false,
+      hour: 14,
+      averageRentals: 10,
+      averageReturns: 4,
+      samples: 5,
+    ),
+  ];
+
+  @override
   Future<ForecastSeries> fetchForecast(int stationId) async {
     final start = DateTime.utc(2026, 12, 10, 4);
     return ForecastSeries(
@@ -37,7 +50,7 @@ class TestAdminRepository implements AdminRepository {
         BikeForecast(
           hour: 1,
           targetAt: start.add(const Duration(hours: 1)),
-          available: stationId == 1210 ? 3 : 28,
+          available: stationId == 1210 ? 7 : 28,
         ),
       ],
     );
@@ -71,6 +84,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('대여소 관제센터'), findsOneWidget);
     expect(find.text('1/2곳'), findsOneWidget);
+    final risk = Get.find<AdminViewModel>().depletion(
+      Get.find<AdminViewModel>().stations.first,
+    );
+    expect(risk?.requiredStock, 9);
+    expect(risk?.ratioLabel, ' · 재고율 23% / 필요율 30%');
 
     await tester.tap(find.text('점검관리'));
     await tester.pumpAndSettle();

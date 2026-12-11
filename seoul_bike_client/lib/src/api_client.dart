@@ -56,6 +56,9 @@ class BikeApiClient {
     return ForecastSeries.fromJson(json);
   }
 
+  Future<Map<String, dynamic>> fetchHourlyDemand() =>
+      _get('admin/hourly-demand');
+
   Future<Map<String, dynamic>> fetchCollectionStatus() => _get('tasks/status');
 
   void close() => _http.close(force: true);
